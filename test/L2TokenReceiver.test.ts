@@ -6,7 +6,8 @@ import { getDefaultSwapParams } from './helpers/distribution-helper';
 import { Reverter } from './helpers/reverter';
 
 import {
-  IL2TokenReceiverV2,
+  IL2TokenReceiver,
+  L2TokenReceiver,
   L2TokenReceiverV2,
   MOR,
   NonfungiblePositionManagerMock,
@@ -26,7 +27,7 @@ describe('L2TokenReceiver', () => {
   let swapRouter: SwapRouterMock;
   let nonfungiblePositionManager: NonfungiblePositionManagerMock;
 
-  let l2TokenReceiver: L2TokenReceiverV2;
+  let l2TokenReceiver: L2TokenReceiver;
   let inputToken: StETHMock;
   let outputToken: MOR;
   before(async () => {
@@ -35,14 +36,14 @@ describe('L2TokenReceiver', () => {
     const [ERC1967ProxyFactory, L2TokenReceiver, StETHMock, Mor, SwapRouterMock, NonfungiblePositionManagerMock] =
       await Promise.all([
         ethers.getContractFactory('ERC1967Proxy'),
-        ethers.getContractFactory('L2TokenReceiverV2'),
+        ethers.getContractFactory('L2TokenReceiver'),
         ethers.getContractFactory('StETHMock'),
         ethers.getContractFactory('MOR'),
         ethers.getContractFactory('SwapRouterMock'),
         ethers.getContractFactory('NonfungiblePositionManagerMock'),
       ]);
 
-    let l2TokenReceiverImplementation: L2TokenReceiverV2;
+    let l2TokenReceiverImplementation: L2TokenReceiver;
 
     [inputToken, outputToken, swapRouter, nonfungiblePositionManager, l2TokenReceiverImplementation] =
       await Promise.all([
@@ -54,7 +55,7 @@ describe('L2TokenReceiver', () => {
       ]);
 
     const l2TokenReceiverProxy = await ERC1967ProxyFactory.deploy(l2TokenReceiverImplementation, '0x');
-    l2TokenReceiver = L2TokenReceiver.attach(l2TokenReceiverProxy) as L2TokenReceiverV2;
+    l2TokenReceiver = L2TokenReceiver.attach(l2TokenReceiverProxy) as L2TokenReceiver;
     await l2TokenReceiver.L2TokenReceiver__init(swapRouter, nonfungiblePositionManager, {
       tokenIn: inputToken,
       tokenOut: outputToken,
@@ -141,7 +142,7 @@ describe('L2TokenReceiver', () => {
 
   describe('supportsInterface', () => {
     it('should support IL2TokenReceiver', async () => {
-      expect(await l2TokenReceiver.supportsInterface('0xb7f566b1')).to.be.true;
+      expect(await l2TokenReceiver.supportsInterface('0x067ef141')).to.be.true;
     });
     it('should support IERC165', async () => {
       expect(await l2TokenReceiver.supportsInterface('0x01ffc9a7')).to.be.true;
@@ -153,14 +154,14 @@ describe('L2TokenReceiver', () => {
 
   describe('#editParams', () => {
     it('should edit params', async () => {
-      const newParams: IL2TokenReceiverV2.SwapParamsStruct = {
+      const newParams: IL2TokenReceiver.SwapParamsStruct = {
         tokenIn: await outputToken.getAddress(),
         tokenOut: await inputToken.getAddress(),
         fee: 1,
         sqrtPriceLimitX96: 1,
       };
 
-      await l2TokenReceiver.editParams(newParams, false);
+      await l2TokenReceiver.editParams(newParams);
 
       const params = await l2TokenReceiver.params();
 
@@ -171,14 +172,14 @@ describe('L2TokenReceiver', () => {
     });
 
     it('should set new allowance', async () => {
-      const newParams: IL2TokenReceiverV2.SwapParamsStruct = {
+      const newParams: IL2TokenReceiver.SwapParamsStruct = {
         tokenIn: await outputToken.getAddress(),
         tokenOut: await inputToken.getAddress(),
         fee: 1,
         sqrtPriceLimitX96: 1,
       };
 
-      await l2TokenReceiver.editParams(newParams, false);
+      await l2TokenReceiver.editParams(newParams);
 
       expect(await inputToken.allowance(l2TokenReceiver, swapRouter)).to.equal(0);
       expect(await inputToken.allowance(l2TokenReceiver, nonfungiblePositionManager)).to.equal(ethers.MaxUint256);
@@ -188,26 +189,26 @@ describe('L2TokenReceiver', () => {
 
     it('should revert if caller is not owner', async () => {
       await expect(
-        l2TokenReceiver.connect(SECOND).editParams(getDefaultSwapParams(ZERO_ADDR, ZERO_ADDR), false),
+        l2TokenReceiver.connect(SECOND).editParams(getDefaultSwapParams(ZERO_ADDR, ZERO_ADDR)),
       ).to.be.revertedWith('Ownable: caller is not the owner');
     });
 
     it('should revert if tokenIn is zero address', async () => {
       await expect(
-        l2TokenReceiver.editParams(getDefaultSwapParams(ZERO_ADDR, await outputToken.getAddress()), false),
+        l2TokenReceiver.editParams(getDefaultSwapParams(ZERO_ADDR, await outputToken.getAddress())),
       ).to.be.revertedWith('L2TR: invalid tokenIn');
     });
 
     it('should revert if tokenOut is zero address', async () => {
       await expect(
-        l2TokenReceiver.editParams(getDefaultSwapParams(await inputToken.getAddress(), ZERO_ADDR), false),
+        l2TokenReceiver.editParams(getDefaultSwapParams(await inputToken.getAddress(), ZERO_ADDR)),
       ).to.be.revertedWith('L2TR: invalid tokenOut');
     });
   });
 
   describe('#swap', () => {
     it('should return if caller is not the owner', async () => {
-      await expect(l2TokenReceiver.connect(SECOND).swap(1, 1, 1, false)).to.be.revertedWith(
+      await expect(l2TokenReceiver.connect(SECOND).swap(1, 1, 1)).to.be.revertedWith(
         'Ownable: caller is not the owner',
       );
     });
@@ -216,30 +217,6 @@ describe('L2TokenReceiver', () => {
   describe('#increaseLiquidityCurrentRange', () => {
     it('should return if caller is not the owner', async () => {
       await expect(l2TokenReceiver.connect(SECOND).increaseLiquidityCurrentRange(1, 1, 1, 0, 0)).to.be.revertedWith(
-        'Ownable: caller is not the owner',
-      );
-    });
-  });
-
-  describe('#withdrawToken', () => {
-    it('should withdraw token', async () => {
-      await inputToken.mint(l2TokenReceiver, 1);
-
-      const tx = await l2TokenReceiver.withdrawToken(OWNER, inputToken, 1);
-
-      await expect(tx).to.changeTokenBalances(inputToken, [l2TokenReceiver, OWNER], [-1, 1]);
-    });
-
-    it('should return if caller is not the owner', async () => {
-      await expect(l2TokenReceiver.connect(SECOND).withdrawToken(OWNER, inputToken, 1)).to.be.revertedWith(
-        'Ownable: caller is not the owner',
-      );
-    });
-  });
-
-  describe('#withdrawTokenId', () => {
-    it('should return if caller is not the owner', async () => {
-      await expect(l2TokenReceiver.connect(SECOND).withdrawTokenId(OWNER, OWNER, 0)).to.be.revertedWith(
         'Ownable: caller is not the owner',
       );
     });
