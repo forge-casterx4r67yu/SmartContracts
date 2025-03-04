@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
+import {IReferrer} from "./capital-protocol/IReferrer.sol";
+
 /**
  * This is the Distribution contract that stores all the pools and users data.
  * It is used to calculate the user's rewards and operate with overpluses.
  */
-interface IDistributionV5 {
+interface IDistributionV5 is IReferrer {
     /**
      * The structure that stores the core pool's data.
      * @param payoutStart The timestamp when the pool starts to pay out rewards.
@@ -75,19 +77,6 @@ interface IDistributionV5 {
         uint128 lastClaim;
         // Storage changes for the DistributionV5
         address referrer;
-    }
-
-    struct ReferrerTier {
-        uint256 amount;
-        uint256 multiplier;
-    }
-
-    struct ReferrerData {
-        uint256 amountStaked;
-        uint256 virtualAmountStaked;
-        uint256 rate;
-        uint256 pendingRewards;
-        uint128 lastClaim;
     }
 
     /**
